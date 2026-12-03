@@ -345,12 +345,18 @@ export class CircuitGame {
       maxLife: 0.75,
     });
 
-    // Crack adjacent Ice/Locked nodes
+    // Crack adjacent Ice/Locked nodes, and auto-unlock any Ice node with no adjacent nodes left
     for (const other of this.levelData.nodes) {
       if (other.state === 'idle' && other.iceHits > 0) {
         const dist = Math.abs(other.row - node.row) + Math.abs(other.col - node.col);
-        if (dist === 1) {
-          other.iceHits = Math.max(0, other.iceHits - 1);
+        const hasAdjacentIdle = this.levelData.nodes.some(
+          (n) =>
+            n.state === 'idle' &&
+            n.id !== other.id &&
+            Math.abs(n.row - other.row) + Math.abs(n.col - other.col) === 1
+        );
+        if (dist === 1 || !hasAdjacentIdle) {
+          other.iceHits = !hasAdjacentIdle ? 0 : Math.max(0, other.iceHits - 1);
           sound.playIceCrack();
           this.spawnBurst(other.x, other.y, '#bae6fd', 10);
         }
@@ -687,9 +693,9 @@ export class CircuitGame {
     ctx.fill();
     ctx.restore();
 
-    // Ice / Lock overlay
+    // Ice / Lock overlay (badge in top-right corner so arrow stays visible)
     if (node.iceHits > 0) {
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
       ctx.strokeStyle = '#e0f2fe';
       ctx.lineWidth = 2.5;
       this.roundRect(ctx, -half, -half, size, size, 10);
@@ -697,10 +703,14 @@ export class CircuitGame {
       ctx.stroke();
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = `bold ${Math.floor(size * 0.34)}px sans-serif`;
+      ctx.beginPath();
+      ctx.arc(half - 8, -half + 8, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = `bold ${Math.max(10, Math.floor(size * 0.24))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`❄${node.iceHits}`, 0, 0);
+      ctx.fillText(`❄${node.iceHits}`, half - 8, -half + 8);
     }
 
     ctx.restore();
