@@ -14,8 +14,11 @@ export interface SkinTheme {
 }
 
 export const GAME_CONFIG = {
-  totalLevels: 25,
+  totalLevels: 1000,
   maxShields: 3,
+  continueGemCost: 50,
+  continueAdsRequired: 3,
+  continueEaseClearCount: 2,
   hitStopMs: 40,
   screenShakeMs: 180,
   screenShakeIntensity: 7,

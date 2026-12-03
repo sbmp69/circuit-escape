@@ -79,7 +79,12 @@ export function dirDelta(dir: Direction): { dr: number; dc: number } {
 
 export function generateLevel(level: number): LevelData {
   const isBoss = level % 5 === 0;
-  const gridSize = level <= 4 ? 5 : level <= 11 ? 6 : level <= 18 ? 7 : 8;
+  const gridSize =
+    level <= 5 ? 5 :
+    level <= 20 ? 6 :
+    level <= 50 ? 7 :
+    level <= 150 ? 8 :
+    level <= 400 ? 9 : 10;
   const allColors: NodeColor[] = ['cyan', 'magenta', 'amber', 'emerald'];
   const colorCount = isBoss || level >= 8 ? 4 : level >= 3 ? 3 : 2;
   const activeColors = allColors.slice(0, colorCount);

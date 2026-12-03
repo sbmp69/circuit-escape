@@ -179,23 +179,53 @@ function showVictoryModal(
 }
 
 function showOutOfShieldsModal() {
-  modalRoot.innerHTML = `
-    <div class="modal-backdrop">
-      <div class="modal-card">
-        <h2>Out of Shields!</h2>
-        <p>Watch a short ad to restore +1 Shield and continue, or retry the level.</p>
-        <button class="btn amber" id="btn-revive-ad">📺 Revive (+1 Shield)</button>
-        <button class="btn secondary" id="btn-retry-level">↻ Retry Level</button>
+  let adsWatched = 0;
+  const adsRequired = GAME_CONFIG.continueAdsRequired;
+  const gemCost = GAME_CONFIG.continueGemCost;
+
+  const renderModal = () => {
+    const hasGems = monetization.getState().gems >= gemCost;
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <h2>Out of Shields!</h2>
+          <p>Continue from the same board phase or retry from the first move.</p>
+          <button class="btn" id="btn-pay-continue" ${hasGems ? '' : 'style="opacity:0.6"'}>
+            💎 Pay ${gemCost} — Continue + Easier
+          </button>
+          <button class="btn amber" id="btn-ad-continue">
+            📺 Watch Ad (${adsWatched}/${adsRequired}) — Same Phase
+          </button>
+          <button class="btn secondary" id="btn-retry-level">↻ Retry From First Move</button>
+        </div>
       </div>
-    </div>
-  `;
-  document.getElementById('btn-revive-ad')!.addEventListener('click', () => {
-    monetization.simulateRewardedAd(() => {
-      modalRoot.innerHTML = '';
-      game.reviveWithShield();
+    `;
+
+    document.getElementById('btn-pay-continue')!.addEventListener('click', () => {
+      if (monetization.spendGems(gemCost)) {
+        modalRoot.innerHTML = '';
+        game.continueFromSamePhase(true);
+      } else {
+        openShopModal();
+      }
     });
-  });
-  document.getElementById('btn-retry-level')!.addEventListener('click', () => startCurrentLevel());
+
+    document.getElementById('btn-ad-continue')!.addEventListener('click', () => {
+      monetization.simulateRewardedAd(() => {
+        adsWatched += 1;
+        if (adsWatched >= adsRequired) {
+          modalRoot.innerHTML = '';
+          game.continueFromSamePhase(false);
+        } else {
+          renderModal();
+        }
+      });
+    });
+
+    document.getElementById('btn-retry-level')!.addEventListener('click', () => startCurrentLevel());
+  };
+
+  renderModal();
 }
 
 function showStarterPackModal() {

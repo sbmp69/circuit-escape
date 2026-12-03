@@ -144,6 +144,42 @@ export class CircuitGame {
     this.emitHud();
   }
 
+  public continueFromSamePhase(makeEasier: boolean): void {
+    this.shields = GAME_CONFIG.maxShields;
+    this.isEnded = false;
+
+    if (makeEasier) {
+      const skin = this.getSkin();
+      // Crack all ice nodes to make the remaining puzzle easier
+      for (const node of this.levelData.nodes) {
+        if (node.state === 'idle' && node.iceHits > 0) {
+          node.iceHits = 0;
+          this.spawnBurst(node.x, node.y, '#bae6fd', 8);
+        }
+      }
+      // Clear up to continueEaseClearCount idle nodes
+      const idleNodes = this.levelData.nodes.filter((n) => n.state === 'idle');
+      const toClear = idleNodes.slice(0, GAME_CONFIG.continueEaseClearCount);
+      for (const node of toClear) {
+        node.state = 'cleared';
+        this.spawnBurst(node.x, node.y, skin.colors[node.color].glow, 14);
+      }
+    }
+
+    sound.playClear(2);
+    this.emitHud();
+
+    const remaining = this.levelData.nodes.filter((n) => n.state !== 'cleared').length;
+    if (remaining === 0 && !this.isEnded) {
+      this.isEnded = true;
+      sound.playVictory();
+      const cfg = GAME_CONFIG.economy;
+      const coinsEarned = cfg.baseLevelCoins + this.levelData.level * cfg.coinsPerLevelStep;
+      const gemsEarned = cfg.baseLevelGems;
+      setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, false), 320);
+    }
+  }
+
   private syncNodePositions(): void {
     for (const node of this.levelData.nodes) {
       if (node.state === 'idle') {

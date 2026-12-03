@@ -94,6 +94,13 @@ class MonetizationService {
     this.save();
   }
 
+  public spendGems(amount: number): boolean {
+    if (this.state.gems < amount) return false;
+    this.state.gems -= amount;
+    this.save();
+    return true;
+  }
+
   public setLevelProgress(level: number): void {
     this.state.currentLevel = Math.min(GAME_CONFIG.totalLevels, Math.max(1, level));
     if (this.state.currentLevel > this.state.highestLevel) {
