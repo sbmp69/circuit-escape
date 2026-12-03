@@ -27,7 +27,7 @@ jobs:
 
       - name: Install dependencies and build web app
         run: |
-          npm ci
+          npm install
           npm run build
           npx cap sync android
 
