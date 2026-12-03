@@ -13,6 +13,8 @@ app.innerHTML = `
         <span class="boss-tag" id="hud-boss" style="display:none">⚡ Boss Level</span>
       </div>
       <div class="currencies">
+        <div class="pill" id="hud-lives">❤️ 5</div>
+        <div class="pill" id="hud-streak" style="display:none; color:var(--amber)">🔥 0</div>
         <div class="pill">🪙 <span id="hud-coins">0</span></div>
         <div class="pill">💎 <span id="hud-gems">0</span></div>
       </div>
@@ -21,7 +23,7 @@ app.innerHTML = `
     <div class="status-row">
       <div class="shields" id="hud-shields">🛡️🛡️🛡️</div>
       <div class="overclock-badge" id="hud-overclock">⚡ OVERCLOCK 2x</div>
-      <div id="hud-remaining" style="color: var(--muted); font-weight:700;">0 left</div>
+      <div class="moves-pill" id="hud-moves">20 moves</div>
     </div>
 
     <div class="canvas-wrap">
@@ -66,7 +68,9 @@ const game = new CircuitGame(canvas, {
     document.getElementById('hud-boss')!.style.display = info.isBoss ? 'block' : 'none';
     document.getElementById('hud-shields')!.textContent =
       '🛡️'.repeat(info.shields) + '🖤'.repeat(Math.max(0, GAME_CONFIG.maxShields - info.shields));
-    document.getElementById('hud-remaining')!.textContent = `${info.remaining} left`;
+    const movesEl = document.getElementById('hud-moves')!;
+    movesEl.textContent = `${info.movesLeft} moves`;
+    movesEl.classList.toggle('low', info.movesLeft <= 3);
     document.getElementById('hud-overclock')!.classList.toggle('active', info.overclock);
 
     (['emp', 'rotate', 'shield'] as BoosterType[]).forEach((b) => {
@@ -76,6 +80,7 @@ const game = new CircuitGame(canvas, {
 
   onLevelComplete(coinsEarned, gemsEarned, overclockBonus) {
     monetization.addCurrency(coinsEarned, gemsEarned);
+    monetization.recordWin();
     const completedLevel = monetization.getState().currentLevel;
     const nextLevel = completedLevel < GAME_CONFIG.totalLevels ? completedLevel + 1 : 1;
     const showInterstitial = monetization.recordLevelCompletedForInterstitial();
@@ -86,16 +91,31 @@ const game = new CircuitGame(canvas, {
   onOutOfShields() {
     showOutOfShieldsModal();
   },
+
+  onNearMiss(clearedPct) {
+    showNearMissModal(clearedPct);
+  },
+
+  onOutOfMoves() {
+    monetization.recordFail();
+    showOutOfShieldsModal();
+  },
 });
 
 function syncCurrencyHud() {
   const s = monetization.getState();
   document.getElementById('hud-coins')!.textContent = String(s.coins);
   document.getElementById('hud-gems')!.textContent = String(s.gems);
+  document.getElementById('hud-lives')!.textContent = `❤️ ${s.lives}`;
+  const streakEl = document.getElementById('hud-streak')!;
+  streakEl.style.display = s.winStreak > 0 ? 'flex' : 'none';
+  streakEl.textContent = `🔥 ${s.winStreak}`;
   document.getElementById('count-emp')!.textContent = s.boosters.emp > 0 ? String(s.boosters.emp) : 'Free Ad';
   document.getElementById('count-rotate')!.textContent = s.boosters.rotate > 0 ? String(s.boosters.rotate) : 'Free Ad';
   document.getElementById('count-shield')!.textContent = s.boosters.shield > 0 ? String(s.boosters.shield) : 'Free Ad';
 }
+
+setInterval(() => monetization.tickLives(), 1000);
 
 monetization.subscribe(syncCurrencyHud);
 syncCurrencyHud();
@@ -175,6 +195,29 @@ function showVictoryModal(
     } else {
       startCurrentLevel();
     }
+  });
+}
+
+function showNearMissModal(clearedPct: number) {
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <h2>SO CLOSE! (${clearedPct}%)</h2>
+        <p>You're almost there! Grab +5 Extra Moves to finish this board.</p>
+        <button class="btn amber pulse-btn" id="btn-extra-moves-ad">📺 +5 Extra Moves (Free Ad)</button>
+        <button class="btn secondary" id="btn-near-miss-retry">↻ Retry Level</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('btn-extra-moves-ad')!.addEventListener('click', () => {
+    monetization.simulateRewardedAd(() => {
+      modalRoot.innerHTML = '';
+      game.addExtraMoves(5);
+    });
+  });
+  document.getElementById('btn-near-miss-retry')!.addEventListener('click', () => {
+    monetization.recordFail();
+    startCurrentLevel();
   });
 }
 

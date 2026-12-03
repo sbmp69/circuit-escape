@@ -15,6 +15,9 @@ export interface PlayerSaveState {
   levelsCompletedSinceInterstitial: number;
   unlockedSkins: string[];
   activeSkin: string;
+  winStreak: number;
+  lives: number;
+  nextLifeAt: number; // timestamp ms
 }
 
 const STORAGE_KEY = 'circuit_escape_save_v1';
@@ -35,6 +38,9 @@ const DEFAULT_STATE: PlayerSaveState = {
   levelsCompletedSinceInterstitial: 0,
   unlockedSkins: ['cyber_slate'],
   activeSkin: 'cyber_slate',
+  winStreak: 0,
+  lives: 5,
+  nextLifeAt: 0,
 };
 
 type Listener = (state: PlayerSaveState) => void;
@@ -205,6 +211,42 @@ class MonetizationService {
   public simulateRewardedAd(onReward: () => void): void {
     // In production Capacitor build, hook AdMob / AppLovin MAX rewarded video here
     onReward();
+  }
+
+  public recordWin(): void {
+    this.state.winStreak += 1;
+    // Win streak >= 2 grants a free starting booster
+    if (this.state.winStreak >= 2) {
+      this.state.boosters.rotate += 1;
+    }
+    this.save();
+  }
+
+  public recordFail(): void {
+    this.state.winStreak = 0;
+    if (this.state.lives > 0) {
+      this.state.lives -= 1;
+      if (this.state.lives < 5 && this.state.nextLifeAt <= Date.now()) {
+        this.state.nextLifeAt = Date.now() + 15 * 60 * 1000; // 15 min per life
+      }
+    }
+    this.save();
+  }
+
+  public refillLivesNow(): void {
+    this.state.lives = 5;
+    this.state.nextLifeAt = 0;
+    this.save();
+  }
+
+  public tickLives(): void {
+    if (this.state.lives >= 5 || this.state.nextLifeAt === 0) return;
+    const now = Date.now();
+    if (now >= this.state.nextLifeAt) {
+      this.state.lives = Math.min(5, this.state.lives + 1);
+      this.state.nextLifeAt = this.state.lives < 5 ? now + 15 * 60 * 1000 : 0;
+      this.save();
+    }
   }
 
   public resetSave(): void {

@@ -21,11 +21,21 @@ interface TrailPoint {
   color: string;
 }
 
+interface FloatingPopup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 export interface GameCallbacks {
   onHudUpdate: (info: {
     level: number;
     isBoss: boolean;
     shields: number;
+    movesLeft: number;
     remaining: number;
     total: number;
     streak: number;
@@ -34,6 +44,8 @@ export interface GameCallbacks {
   }) => void;
   onLevelComplete: (coinsEarned: number, gemsEarned: number, overclockBonus: boolean) => void;
   onOutOfShields: () => void;
+  onNearMiss: (clearedPct: number) => void;
+  onOutOfMoves: () => void;
 }
 
 export class CircuitGame {
@@ -43,13 +55,16 @@ export class CircuitGame {
 
   private levelData!: LevelData;
   private shields: number = GAME_CONFIG.maxShields;
+  private movesLeft = 20;
   private streak = 0;
   private lastClearTime = 0;
+  private lastInputTime = 0;
   private overclock = false;
   private activeBooster: BoosterType | null = null;
 
   private particles: Particle[] = [];
   private trails: TrailPoint[] = [];
+  private popups: FloatingPopup[] = [];
 
   private hitStopUntil = 0;
   private shakeUntil = 0;
@@ -103,11 +118,14 @@ export class CircuitGame {
   public startLevel(level: number): void {
     this.levelData = generateLevel(level);
     this.shields = GAME_CONFIG.maxShields;
+    this.movesLeft = this.levelData.nodes.length + Math.max(4, Math.floor(this.levelData.gridSize * 1.2));
     this.streak = 0;
+    this.lastInputTime = performance.now();
     this.overclock = false;
     this.activeBooster = null;
     this.particles = [];
     this.trails = [];
+    this.popups = [];
     this.isEnded = false;
     this.cellSize = this.boardSize / this.levelData.gridSize;
     this.syncNodePositions();
@@ -180,6 +198,13 @@ export class CircuitGame {
     }
   }
 
+  public addExtraMoves(count: number): void {
+    this.movesLeft += count;
+    this.isEnded = false;
+    sound.playClear(2);
+    this.emitHud();
+  }
+
   private syncNodePositions(): void {
     for (const node of this.levelData.nodes) {
       if (node.state === 'idle') {
@@ -195,6 +220,7 @@ export class CircuitGame {
       level: this.levelData.level,
       isBoss: this.levelData.isBoss,
       shields: this.shields,
+      movesLeft: this.movesLeft,
       remaining,
       total: this.levelData.nodes.length,
       streak: this.streak,
@@ -253,6 +279,9 @@ export class CircuitGame {
     }
 
     sound.playLaunch();
+    this.lastInputTime = performance.now();
+    this.movesLeft = Math.max(0, this.movesLeft - 1);
+    this.emitHud();
     this.launchNode(node);
   }
 
@@ -306,6 +335,16 @@ export class CircuitGame {
     this.lastClearTime = now;
     this.overclock = this.streak >= GAME_CONFIG.overclockThreshold;
 
+    const popupText = this.overclock ? `⚡ x2 COMBO!` : this.streak >= 2 ? `NICE x${this.streak}!` : `+${10 * this.streak}`;
+    this.popups.push({
+      x: Math.min(this.boardX + this.boardSize - 30, Math.max(this.boardX + 30, node.x)),
+      y: Math.min(this.boardY + this.boardSize - 20, Math.max(this.boardY + 20, node.y)),
+      text: popupText,
+      color: this.overclock ? '#fcd34d' : '#38bdf8',
+      life: 0,
+      maxLife: 0.75,
+    });
+
     // Crack adjacent Ice/Locked nodes
     for (const other of this.levelData.nodes) {
       if (other.state === 'idle' && other.iceHits > 0) {
@@ -344,6 +383,16 @@ export class CircuitGame {
       const coinsEarned = (baseCoins + bossCoins) * mult;
       const gemsEarned = cfg.baseLevelGems + (this.levelData.isBoss ? cfg.bossLevelBonusGems : 0);
       setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, this.overclock), 320);
+    } else if (this.movesLeft <= 0 && remaining > 0 && !this.isEnded) {
+      this.isEnded = true;
+      const clearedPct = Math.round(((this.levelData.nodes.length - remaining) / this.levelData.nodes.length) * 100);
+      setTimeout(() => {
+        if (clearedPct >= 85) {
+          this.callbacks.onNearMiss(clearedPct);
+        } else {
+          this.callbacks.onOutOfMoves();
+        }
+      }, 280);
     }
   }
 
@@ -435,6 +484,14 @@ export class CircuitGame {
     for (let i = this.trails.length - 1; i >= 0; i--) {
       this.trails[i].alpha -= dt * 3.5;
       if (this.trails[i].alpha <= 0) this.trails.splice(i, 1);
+    }
+
+    // Update floating popups
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const pop = this.popups[i];
+      pop.life += dt;
+      pop.y -= 38 * dt;
+      if (pop.life >= pop.maxLife) this.popups.splice(i, 1);
     }
 
     // Update port pulses
@@ -566,6 +623,29 @@ export class CircuitGame {
     }
     ctx.globalAlpha = 1;
 
+    // 4-second Idle Hint Shimmer on a valid clearable node
+    if (!this.isEnded && now - this.lastInputTime >= 4000) {
+      const hintNode = this.findHintNode();
+      if (hintNode) {
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.4 + pulse * 0.6})`;
+        ctx.lineWidth = 3;
+        const s = this.cellSize * (0.86 + pulse * 0.08);
+        this.roundRect(ctx, hintNode.x - s / 2, hintNode.y - s / 2, s, s, 12);
+        ctx.stroke();
+      }
+    }
+
+    // Floating score / combo popups
+    for (const pop of this.popups) {
+      ctx.globalAlpha = Math.max(0, 1 - pop.life / pop.maxLife);
+      ctx.fillStyle = pop.color;
+      ctx.font = '900 15px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+
     ctx.restore();
   }
 
@@ -624,6 +704,26 @@ export class CircuitGame {
     }
 
     ctx.restore();
+  }
+
+  private findHintNode(): EnergyNode | undefined {
+    for (const node of this.levelData.nodes) {
+      if (node.state !== 'idle' || node.iceHits > 0) continue;
+      const { dr, dc } = dirDelta(node.dir);
+      let cr = node.row + dr;
+      let cc = node.col + dc;
+      let blocked = false;
+      while (cr >= 0 && cr < this.levelData.gridSize && cc >= 0 && cc < this.levelData.gridSize) {
+        if (this.levelData.nodes.some((n) => n.state === 'idle' && n.row === cr && n.col === cc)) {
+          blocked = true;
+          break;
+        }
+        cr += dr;
+        cc += dc;
+      }
+      if (!blocked) return node;
+    }
+    return undefined;
   }
 
   private roundRect(
