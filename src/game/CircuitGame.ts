@@ -577,13 +577,18 @@ export class CircuitGame {
     ctx.save();
     ctx.translate(node.x, node.y);
 
-    // Node body
+    // Node body with glossy neon bevel
     ctx.fillStyle = colInfo.fill;
     ctx.shadowColor = colInfo.glow;
-    ctx.shadowBlur = 10;
-    this.roundRect(ctx, -half, -half, size, size, 10);
+    ctx.shadowBlur = 14;
+    this.roundRect(ctx, -half, -half, size, size, 11);
     ctx.fill();
     ctx.shadowBlur = 0;
+
+    // Top glossy highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    this.roundRect(ctx, -half + 2, -half + 2, size - 4, size * 0.38, 8);
+    ctx.fill();
 
     // Crisp directional arrow
     ctx.fillStyle = colInfo.arrow;
