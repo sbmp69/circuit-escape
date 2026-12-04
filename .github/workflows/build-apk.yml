@@ -33,15 +33,24 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Debug APK and Signed Release AAB
         working-directory: android
         run: |
+          if [ ! -f app/release-key.jks ]; then
+            keytool -genkey -v -keystore app/release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias circuitescape -storepass circuitescape123 -keypass circuitescape123 -dname "CN=ConNeural Tech LLP, O=ConNeural Tech LLP, C=IN"
+          fi
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug bundleRelease --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: circuit-escape-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Signed AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuit-escape-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
