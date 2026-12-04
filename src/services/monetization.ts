@@ -242,16 +242,12 @@ class MonetizationService {
   public claimDailyReward(): { day: number; coins: number; gems: number } {
     const today = new Date().toISOString().slice(0, 10);
     const nextDay = (this.state.dailyStreakDay % 7) + 1;
-    const coins = 50 * nextDay;
-    const gems = 10 * nextDay;
+    const coins = 30 * nextDay;
+    const gems = nextDay === 7 ? 5 : 2;
     this.state.lastDailyClaimDate = today;
     this.state.dailyStreakDay = nextDay;
     this.state.coins += coins;
     this.state.gems += gems;
-    if (nextDay === 7) {
-      this.state.boosters.emp += 1;
-      this.state.boosters.rotate += 1;
-    }
     this.save();
     return { day: nextDay, coins, gems };
   }
