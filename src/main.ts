@@ -27,6 +27,9 @@ app.innerHTML = `
     </div>
 
     <div class="canvas-wrap">
+      <div id="tutorial-tip" style="display:none; position:absolute; top:6px; left:50%; transform:translateX(-50%); background:rgba(6,182,212,0.18); border:1px solid var(--cyan); color:#ecfeff; padding:5px 12px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; z-index:5;">
+        💡 Tap a block to launch it to the matching exit!
+      </div>
       <canvas id="game-canvas"></canvas>
     </div>
 
@@ -83,14 +86,14 @@ const game = new CircuitGame(canvas, {
     });
   },
 
-  onLevelComplete(coinsEarned, gemsEarned, overclockBonus) {
+  onLevelComplete(coinsEarned, gemsEarned, overclockBonus, stars) {
     monetization.addCurrency(coinsEarned, gemsEarned);
-    monetization.recordWin();
     const completedLevel = monetization.getState().currentLevel;
+    monetization.recordWin(completedLevel, stars);
     const nextLevel = completedLevel < GAME_CONFIG.totalLevels ? completedLevel + 1 : 1;
     const showInterstitial = monetization.recordLevelCompletedForInterstitial();
 
-    showVictoryModal(completedLevel, nextLevel, coinsEarned, gemsEarned, overclockBonus, showInterstitial);
+    showVictoryModal(completedLevel, nextLevel, coinsEarned, gemsEarned, overclockBonus, stars, showInterstitial);
   },
 
   onOutOfShields() {
@@ -128,7 +131,10 @@ syncCurrencyHud();
 function startCurrentLevel() {
   freeBoosterUsedThisLevel = false;
   modalRoot.innerHTML = '';
-  game.startLevel(monetization.getState().currentLevel);
+  const lvl = monetization.getState().currentLevel;
+  const tip = document.getElementById('tutorial-tip');
+  if (tip) tip.style.display = lvl === 1 ? 'block' : 'none';
+  game.startLevel(lvl);
 }
 
 // Booster buttons
@@ -164,12 +170,15 @@ function showVictoryModal(
   coinsEarned: number,
   gemsEarned: number,
   overclockBonus: boolean,
+  stars: number,
   showInterstitial: boolean
 ) {
   let claimed2x = false;
+  const starStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
   modalRoot.innerHTML = `
     <div class="modal-backdrop">
       <div class="modal-card">
+        <div style="font-size:26px; letter-spacing:4px;">${starStr}</div>
         <h2>Level ${completedLevel} Cleared!</h2>
         <p>${overclockBonus ? '⚡ Overclock 2x Coin Bonus Applied!' : 'Circuit grid stabilized.'}</p>
         <div class="pill" style="justify-content:center; padding:10px;">
@@ -194,20 +203,55 @@ function showVictoryModal(
 
   document.getElementById('btn-next-level')!.addEventListener('click', () => {
     monetization.setLevelProgress(nextLevel);
-    if (monetization.shouldShowStarterPack(completedLevel)) {
+    if (completedLevel % 10 === 0) {
+      showMilestoneChestModal(completedLevel);
+    } else if (monetization.shouldShowStarterPack(completedLevel)) {
       monetization.markStarterPackShown();
       showStarterPackModal();
     } else {
       startCurrentLevel();
-
-const splash = document.getElementById('splash-screen');
-if (splash) {
-  setTimeout(() => {
-    splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
-  }, 1800);
-}
     }
+  });
+}
+
+function showMilestoneChestModal(level: number) {
+  const bonusGems = 50;
+  const bonusCoins = 200;
+  monetization.addCurrency(bonusCoins, bonusGems);
+  monetization.grantFreeBooster('emp');
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div style="font-size:36px;">🧰</div>
+        <h2>Circuit Vault Unlocked!</h2>
+        <p>Milestone Level ${level} Bonus</p>
+        <div class="pill" style="justify-content:center; padding:10px;">
+          +${bonusCoins} 🪙 &nbsp; +${bonusGems} 💎 &nbsp; +1 💥 EMP
+        </div>
+        <button class="btn" id="btn-chest-ok">Awesome! →</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('btn-chest-ok')!.addEventListener('click', () => startCurrentLevel());
+}
+
+function showDailyRewardModal() {
+  const { day, coins, gems } = monetization.claimDailyReward();
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div style="font-size:32px;">🎁</div>
+        <h2>Daily Streak: Day ${day}/7</h2>
+        <p>Come back every day for bigger rewards!</p>
+        <div class="pill" style="justify-content:center; padding:10px;">
+          +${coins} 🪙 &nbsp;&nbsp; +${gems} 💎 ${day === 7 ? '&nbsp; +1 EMP & Rotate' : ''}
+        </div>
+        <button class="btn" id="btn-daily-ok">Claim & Play →</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('btn-daily-ok')!.addEventListener('click', () => {
+    modalRoot.innerHTML = '';
   });
 }
 
@@ -236,7 +280,12 @@ const splash = document.getElementById('splash-screen');
 if (splash) {
   setTimeout(() => {
     splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
+    setTimeout(() => {
+      splash.remove();
+      if (monetization.canClaimDailyReward()) {
+        showDailyRewardModal();
+      }
+    }, 480);
   }, 1800);
 }
   });
@@ -312,7 +361,12 @@ const splash = document.getElementById('splash-screen');
 if (splash) {
   setTimeout(() => {
     splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
+    setTimeout(() => {
+      splash.remove();
+      if (monetization.canClaimDailyReward()) {
+        showDailyRewardModal();
+      }
+    }, 480);
   }, 1800);
 }
   });
@@ -403,7 +457,12 @@ const splash = document.getElementById('splash-screen');
 if (splash) {
   setTimeout(() => {
     splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
+    setTimeout(() => {
+      splash.remove();
+      if (monetization.canClaimDailyReward()) {
+        showDailyRewardModal();
+      }
+    }, 480);
   }, 1800);
 }
   });
@@ -415,7 +474,12 @@ const splash = document.getElementById('splash-screen');
 if (splash) {
   setTimeout(() => {
     splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
+    setTimeout(() => {
+      splash.remove();
+      if (monetization.canClaimDailyReward()) {
+        showDailyRewardModal();
+      }
+    }, 480);
   }, 1800);
 }
   });
@@ -427,6 +491,11 @@ const splash = document.getElementById('splash-screen');
 if (splash) {
   setTimeout(() => {
     splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
+    setTimeout(() => {
+      splash.remove();
+      if (monetization.canClaimDailyReward()) {
+        showDailyRewardModal();
+      }
+    }, 480);
   }, 1800);
 }

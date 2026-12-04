@@ -1,5 +1,6 @@
 import { GAME_CONFIG, NodeColor, SkinTheme } from '../config/gameConfig';
 import { sound } from '../services/audio';
+import { haptics } from '../services/haptics';
 import { BoosterType, monetization } from '../services/monetization';
 import { dirDelta, EnergyNode, ExitPort, generateLevel, LevelData, rotateDirCW } from './levelGenerator';
 
@@ -42,7 +43,7 @@ export interface GameCallbacks {
     overclock: boolean;
     activeBooster: BoosterType | null;
   }) => void;
-  onLevelComplete: (coinsEarned: number, gemsEarned: number, overclockBonus: boolean) => void;
+  onLevelComplete: (coinsEarned: number, gemsEarned: number, overclockBonus: boolean, stars: number) => void;
   onOutOfShields: () => void;
   onNearMiss: (clearedPct: number) => void;
   onOutOfMoves: () => void;
@@ -194,7 +195,7 @@ export class CircuitGame {
       const cfg = GAME_CONFIG.economy;
       const coinsEarned = cfg.baseLevelCoins + this.levelData.level * cfg.coinsPerLevelStep;
       const gemsEarned = cfg.baseLevelGems;
-      setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, false), 320);
+      setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, false, 3), 320);
     }
   }
 
@@ -274,11 +275,13 @@ export class CircuitGame {
     // Locked / Ice node cannot be launched
     if (node.iceHits > 0) {
       sound.playImpact();
+      haptics.heavy();
       this.shakeUntil = performance.now() + 90;
       return;
     }
 
     sound.playLaunch();
+    haptics.light();
     this.lastInputTime = performance.now();
     this.movesLeft = Math.max(0, this.movesLeft - 1);
     this.emitHud();
@@ -307,6 +310,7 @@ export class CircuitGame {
       this.hitStopUntil = performance.now() + GAME_CONFIG.hitStopMs;
       this.shakeUntil = performance.now() + GAME_CONFIG.screenShakeMs;
       sound.playImpact();
+      haptics.heavy();
 
       this.streak = 0;
       this.overclock = false;
@@ -382,13 +386,15 @@ export class CircuitGame {
     if (remaining === 0 && !this.isEnded) {
       this.isEnded = true;
       sound.playVictory();
+      haptics.success();
+      const stars = this.shields === GAME_CONFIG.maxShields && this.movesLeft >= 4 ? 3 : this.shields >= 2 ? 2 : 1;
       const cfg = GAME_CONFIG.economy;
       const baseCoins = cfg.baseLevelCoins + this.levelData.level * cfg.coinsPerLevelStep;
       const bossCoins = this.levelData.isBoss ? cfg.bossLevelBonusCoins : 0;
       const mult = this.overclock ? GAME_CONFIG.overclockMultiplier : 1;
       const coinsEarned = (baseCoins + bossCoins) * mult;
       const gemsEarned = cfg.baseLevelGems + (this.levelData.isBoss ? cfg.bossLevelBonusGems : 0);
-      setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, this.overclock), 320);
+      setTimeout(() => this.callbacks.onLevelComplete(coinsEarned, gemsEarned, this.overclock, stars), 320);
     } else if (this.movesLeft <= 0 && remaining > 0 && !this.isEnded) {
       this.isEnded = true;
       const clearedPct = Math.round(((this.levelData.nodes.length - remaining) / this.levelData.nodes.length) * 100);

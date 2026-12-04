@@ -18,6 +18,9 @@ export interface PlayerSaveState {
   winStreak: number;
   lives: number;
   nextLifeAt: number; // timestamp ms
+  levelStars: Record<number, number>;
+  lastDailyClaimDate: string; // YYYY-MM-DD
+  dailyStreakDay: number; // 1..7
 }
 
 const STORAGE_KEY = 'circuit_escape_save_v1';
@@ -41,6 +44,9 @@ const DEFAULT_STATE: PlayerSaveState = {
   winStreak: 0,
   lives: 5,
   nextLifeAt: 0,
+  levelStars: {},
+  lastDailyClaimDate: '',
+  dailyStreakDay: 0,
 };
 
 type Listener = (state: PlayerSaveState) => void;
@@ -213,13 +219,41 @@ class MonetizationService {
     onReward();
   }
 
-  public recordWin(): void {
+  public recordWin(level?: number, stars?: number): void {
     this.state.winStreak += 1;
     // Win streak >= 2 grants a free starting booster
     if (this.state.winStreak >= 2) {
       this.state.boosters.rotate += 1;
     }
+    if (level !== undefined && stars !== undefined) {
+      const prev = this.state.levelStars[level] ?? 0;
+      if (stars > prev) {
+        this.state.levelStars[level] = stars;
+      }
+    }
     this.save();
+  }
+
+  public canClaimDailyReward(): boolean {
+    const today = new Date().toISOString().slice(0, 10);
+    return this.state.lastDailyClaimDate !== today;
+  }
+
+  public claimDailyReward(): { day: number; coins: number; gems: number } {
+    const today = new Date().toISOString().slice(0, 10);
+    const nextDay = (this.state.dailyStreakDay % 7) + 1;
+    const coins = 50 * nextDay;
+    const gems = 10 * nextDay;
+    this.state.lastDailyClaimDate = today;
+    this.state.dailyStreakDay = nextDay;
+    this.state.coins += coins;
+    this.state.gems += gems;
+    if (nextDay === 7) {
+      this.state.boosters.emp += 1;
+      this.state.boosters.rotate += 1;
+    }
+    this.save();
+    return { day: nextDay, coins, gems };
   }
 
   public recordFail(): void {
