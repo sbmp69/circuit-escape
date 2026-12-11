@@ -61,11 +61,11 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: circuit-escape-debug-apk
+          name: arrow-puzzle-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Signed AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: circuit-escape-release-aab
+          name: arrow-puzzle-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
