@@ -2,6 +2,7 @@ import { GAME_CONFIG } from './config/gameConfig';
 import { CircuitGame } from './game/CircuitGame';
 import { sound } from './services/audio';
 import { BoosterType, IapSkuId, monetization } from './services/monetization';
+import { initAdMob, showBanner } from './services/admob';
 
 const app = document.getElementById('app')!;
 
@@ -124,6 +125,10 @@ function syncCurrencyHud() {
 }
 
 setInterval(() => monetization.tickLives(), 1000);
+
+if (!monetization.getState().removeAds) {
+  void initAdMob().then(() => showBanner());
+}
 
 monetization.subscribe(syncCurrencyHud);
 syncCurrencyHud();

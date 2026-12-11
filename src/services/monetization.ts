@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from '../config/gameConfig';
+import { hideBanner, showInterstitial, showRewarded } from './admob';
 
 export type BoosterType = 'emp' | 'rotate' | 'shield';
 export type IapSkuId = keyof typeof GAME_CONFIG.economy.iapSkus;
@@ -149,6 +150,7 @@ class MonetizationService {
     if (skuId === 'remove_ads') {
       this.state.removeAds = true;
       this.state.gems += sku.gems;
+      void hideBanner();
     } else if (skuId === 'starter_pack') {
       if (this.state.starterPackPurchased) {
         return { success: false, message: 'Starter Pack already owned' };
@@ -209,14 +211,14 @@ class MonetizationService {
     const shouldShow = this.state.levelsCompletedSinceInterstitial >= GAME_CONFIG.interstitialInterval;
     if (shouldShow) {
       this.state.levelsCompletedSinceInterstitial = 0;
+      void showInterstitial();
     }
     this.save();
     return shouldShow;
   }
 
   public simulateRewardedAd(onReward: () => void): void {
-    // In production Capacitor build, hook AdMob / AppLovin MAX rewarded video here
-    onReward();
+    void showRewarded(onReward);
   }
 
   public recordWin(level?: number, stars?: number): void {
