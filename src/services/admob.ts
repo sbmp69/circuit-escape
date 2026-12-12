@@ -67,6 +67,35 @@ export async function hideBanner(): Promise<void> {
   }
 }
 
+function showAdNotice(message = "We'll be right back..."): Promise<void> {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:99999',
+      'background:rgba(11,16,27,0.92)',
+      'display:flex',
+      'flex-direction:column',
+      'align-items:center',
+      'justify-content:center',
+      'color:#e2e8f0',
+      'font-family:system-ui,-apple-system,sans-serif',
+      'text-align:center',
+      'padding:24px',
+    ].join(';');
+    overlay.innerHTML = `
+      <div style="font-size:18px;font-weight:700;margin-bottom:8px;color:#06b6d4;">${message}</div>
+      <div style="font-size:13px;color:#94a3b8;">Ad starting in a moment...</div>
+    `;
+    document.body.appendChild(overlay);
+    setTimeout(() => {
+      overlay.remove();
+      resolve();
+    }, 1500);
+  });
+}
+
 export async function showInterstitial(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
@@ -76,6 +105,7 @@ export async function showInterstitial(): Promise<void> {
       isTesting: IS_TESTING,
     };
     await AdMob.prepareInterstitial(options);
+    await showAdNotice("We'll be right back...");
     await AdMob.showInterstitial();
   } catch (err) {
     console.warn('AdMob showInterstitial failed:', err);
