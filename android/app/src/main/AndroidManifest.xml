@@ -36,6 +36,9 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-8386051374466236~9261178152" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_circuit_escape" />
     </application>
 
     <!-- Permissions -->
